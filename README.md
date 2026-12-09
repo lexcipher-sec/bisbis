@@ -65,8 +65,13 @@ is random.
 **Resource use** is a second table, lower is better: wall time, CPU time and peak RSS of the
 same work under `default`, `main` and `pr`. For OpenSSL: a process that starts with the
 provider (load, policy verification, one hash), an EC key generation, and an `s_server`
-answering 300 TLS 1.3 handshakes. For Java: JVM start with and without the agent, and every
-JCA operation 2000 times. 🐢 here means the PR *uses more* than main.
+answering 300 TLS 1.3 handshakes. For Java: JVM start with and without the agent (a small
+program, and one that loads 6000 classes as a large application does), and every JCA
+operation 2000 times. 🐢 here means the PR *uses more* than main.
+
+**JVM start-up** (Java) is a third table that counts where start-up goes: classes loaded,
+methods JIT-compiled, and the install time the agent reports. Counts barely move between
+runs, so they show a change that wall time hides in its noise.
 
 **Flamegraphs** are published to this repository's GitHub Pages and shown as a thumbnail
 that opens the interactive SVG, with the hottest functions and the share of CPU time spent
@@ -90,12 +95,13 @@ lexcipher-java/      runs on the runner (Rust, Temurin 21, Docker)
   cpu.sh     every JCA operation on N and 4N threads through the agent
   leaks.sh   JVM RSS and heap growth over three phases + valgrind on the native test binaries
   bench.sh   17 JCA operations (DH included) (Bench.java) under the strict-dh3072 test policy, and resource
-             use: JVM start, fixed work (CPU, wall, peak RSS)
+             use: JVM start (small program, 6000 classes), fixed work (CPU, wall, peak RSS),
+             and start-up counts (classes, JIT compilations, agent install time)
   flame.sh   async-profiler (Java + native frames), PR agent and no agent
 ```
 
 The shared tools are in [`bot/`](bot): `watch.py` (watchdog), `speed.py` and `jbench.py`
-(speed), `footprint.py` (resource use), `flame.py` (folded stacks to SVG + PNG + summary), `report.py` (the comment),
+(speed), `footprint.py` (resource use), `jvmstart.py` (JVM start-up counts), `flame.py` (folded stacks to SVG + PNG + summary), `report.py` (the comment),
 `command.py` (parsing `@bisbis ...`).
 
 A suite is just a script that writes JSON into `$OUT`. Run one by hand:

@@ -111,6 +111,9 @@ BISBIS_COMMAND=bench python3 bot/report.py /tmp/r > comment.md
    `container` file with an image reference if the suites should run in a container).
 2. Copy [`examples/caller.yml`](examples/caller.yml) to `.github/workflows/bisbis.yml` there
    and merge it to `main` (GitHub runs comment-triggered workflows from the default branch).
+   The caller pins this repository by commit SHA (`uses: ...bisbis.yml@<sha> # main`), and
+   the workflow checks out the suites at that same commit. To roll out a new bisbis, bump the
+   SHA in the caller (Renovate does it).
 
 ## Security
 

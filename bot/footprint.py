@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import shlex
+import shutil
 import socket
 import statistics
 import subprocess
@@ -36,18 +37,41 @@ def load(path):
     return v, []
 
 
+TIME = shutil.which("time", path="/usr/bin:/bin")
+
+
 def measure(cmd, env, jopts):
+    """(wall ms, CPU ms, peak RSS MB) of one run, or None if it failed.
+
+    Peak RSS goes through GNU time when it is installed: Linux carries the parent's peak RSS
+    into the child at fork/exec (sig->maxrss), so a command started straight from this
+    Python process never reports less than Python's own RSS (about 17 MB). GNU time is a
+    small C program, so the RSS it reports for its child is the child's own.
+    """
     argv = []
     for w in shlex.split(cmd):
         argv += ["java", *jopts] if w == "{java}" else [w]
+    out = None
+    if TIME:
+        fd, out = tempfile.mkstemp(prefix="bisbis-time-")
+        os.close(fd)
+        argv = [TIME, "-q", "-f", "%M", "-o", out, *argv]
     t0 = time.monotonic()
     p = subprocess.Popen(argv, env=dict(os.environ, **env), stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL)
     _, status, ru = os.wait4(p.pid, 0)
     wall = time.monotonic() - t0
+    rss = ru.ru_maxrss / 1024
+    if out:
+        try:
+            with open(out) as f:
+                rss = int(f.read().split()[-1]) / 1024
+        except (OSError, ValueError, IndexError):
+            pass
+        os.unlink(out)
     if os.waitstatus_to_exitcode(status) != 0:
         return None
-    return wall * 1000, (ru.ru_utime + ru.ru_stime) * 1000, ru.ru_maxrss / 1024
+    return wall * 1000, (ru.ru_utime + ru.ru_stime) * 1000, rss
 
 
 def tls_server(env, files, n=300):

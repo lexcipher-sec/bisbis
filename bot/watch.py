@@ -184,7 +184,8 @@ def main():
     wall = time.monotonic() - start
     ru = resource.getrusage(resource.RUSAGE_CHILDREN)   # every reaped descendant, exactly
     cpu = max(sum(c for c, _ in seen.values()), ru.ru_utime + ru.ru_stime)
-    peak_rss = max(peak_rss, ru.ru_maxrss * 1024)
+    # Not ru_maxrss: Linux carries this Python's own peak into every child at fork/exec, so it
+    # would never read below ~17 MB. The /proc samples above are the tree's real RSS.
     c, failures = count(lines)
     if not status:
         status = "pass" if rc == 0 else "fail"

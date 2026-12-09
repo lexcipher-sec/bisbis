@@ -3,7 +3,7 @@
 #   setup.sh tests bench ...
 set -eu
 W=" $* "
-pk="elfutils gdb"
+pk="elfutils gdb time"
 case "$W" in *" leaks "*) pk="$pk valgrind" ;; esac
 case "$W" in *" flame "*) pk="$pk librsvg2-bin" ;; esac
 # shellcheck disable=SC2086

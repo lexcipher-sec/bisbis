@@ -4,7 +4,7 @@
 set -eu
 W=" $* "
 pk="gcc openssl openssl-devel pkgconf-pkg-config git binutils procps-ng diffutils findutils
-    python3 elfutils gdb which"
+    python3 elfutils gdb which time"
 case "$W" in *" tests "*) pk="$pk crypto-policies-scripts" ;; esac
 case "$W" in *" leaks "*) pk="$pk valgrind" ;; esac
 case "$W" in *" flame "*) pk="$pk perf librsvg2-tools" ;; esac

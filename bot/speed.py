@@ -39,7 +39,36 @@ CASES = [
     ("ML-KEM-768", ["ML-KEM-768"]),
     ("ML-DSA-65", ["ML-DSA-65"]),
     ("TLS 1.3 handshake", ["@tls"]),
+    ("HMAC-SHA-256 1 KiB x 1 thread", ["@mt", "1"]),
+    ("HMAC-SHA-256 1 KiB x all-core threads", ["@mt", "nproc"]),
 ]
+
+
+def mt_binary():
+    """Compile bot/mt.c once (needs gcc and the OpenSSL headers), or None."""
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mt.c")
+    out = os.path.join(tempfile.mkdtemp(prefix="bisbis-mt-"), "mt")
+    r = subprocess.run(["gcc", "-O2", "-o", out, src, "-lcrypto", "-lpthread"],
+                       capture_output=True, text=True)
+    if r.returncode:
+        print(f"[bench] mt.c did not build: {r.stderr[-300:]}", file=sys.stderr)
+        return None
+    return out
+
+
+def run_mt(env, threads, seconds, binary):
+    """Ops/s of HMAC in `threads` threads of one process (lock contention in the provider)."""
+    if not binary:
+        return {}
+    n = str(os.cpu_count() or 1) if threads == "nproc" else threads
+    e = dict(os.environ)
+    e.update(env)
+    try:
+        r = subprocess.run([binary, n, str(max(seconds, 2))], capture_output=True, text=True,
+                           env=e, timeout=60 + seconds)
+        return {"": float(r.stdout.split()[1])} if r.returncode == 0 else {}
+    except (subprocess.TimeoutExpired, IndexError, ValueError):
+        return {}
 
 
 def tls_files():
@@ -124,7 +153,7 @@ def main():
     ap.add_argument("--variant", action="append", required=True, help="name=env.json")
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--seconds", type=int, default=1)
-    ap.add_argument("--only", help="comma-separated labels to run (default: all)")
+    ap.add_argument("--only", help="labels to run, separated by ; (default: all)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     variants = []
@@ -132,16 +161,21 @@ def main():
         name, path = v.split("=", 1)
         with open(path) as f:
             variants.append((name, json.load(f)))
-    cases = [c for c in CASES if not a.only or c[0] in a.only.split(",")]
+    cases = [c for c in CASES if not a.only or c[0] in a.only.split(";")]
 
     samples = {}   # metric -> variant -> [ops/s]
     order = list(range(len(variants)))
     files = None
+    mt = False
     for rnd in range(a.rounds):
         for label, args in cases:
             for i in order:
                 name, env = variants[i]
-                if args == ["@tls"]:
+                if args[0] == "@mt":
+                    if mt is False:
+                        mt = mt_binary()
+                    got = {label: v for v in run_mt(env, args[1], a.seconds, mt).values()}
+                elif args == ["@tls"]:
                     files = files or tls_files()
                     got = run_tls(env, a.seconds, files)
                 else:

@@ -82,7 +82,8 @@ lexcipher-openssl/   runs in AlmaLinux 10 (OpenSSL 3.5), see `container`
   cpu.sh     openssl speed -multi N, N parallel TLS 1.3 clients, 200 parallel provider inits
   leaks.sh   tests/integration/memcheck.sh + s_server RSS growth over 2000 handshakes
   bench.sh   openssl speed (digests, AEAD, ECDSA, ECDH, X25519, Ed25519, RSA, ML-KEM, ML-DSA)
-             + TLS 1.3 handshakes/s, and resource use (CPU, wall, peak RSS)
+             + TLS 1.3 handshakes/s + HMAC in 1 and all-core threads of one process
+             (lock contention, bot/mt.c), and resource use (CPU, wall, peak RSS)
   flame.sh   perf: small-buffer digests/HMAC/AES-GCM, and TLS 1.3 handshakes
 lexcipher-java/      runs on the runner (Rust, Temurin 21, Docker)
   tests.sh   cargo test + tests/java/run.sh on Temurin 8, 17, 21, 25

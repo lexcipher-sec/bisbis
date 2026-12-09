@@ -218,8 +218,8 @@ jobs:
           mkdir -p "pages/$dest"
           cp $files "pages/$dest/"
           cd pages
-          git -c user.name="bisbis[bot]" -c user.email="bisbis[bot]@users.noreply.github.com" add -A
-          git -c user.name="bisbis[bot]" -c user.email="bisbis[bot]@users.noreply.github.com" commit -qm "flamegraphs: ${REPO#*/}#$PR_NUMBER run $GITHUB_RUN_ID"
+          git -c user.name="lexcipher-bisbis[bot]" -c user.email="6140139+lexcipher-bisbis[bot]@users.noreply.github.com" add -A
+          git -c user.name="lexcipher-bisbis[bot]" -c user.email="6140139+lexcipher-bisbis[bot]@users.noreply.github.com" commit -qm "flamegraphs: ${REPO#*/}#$PR_NUMBER run $GITHUB_RUN_ID"
           git push -q origin gh-pages
           echo "BISBIS_PAGES=https://lexcipher-sec.github.io/bisbis/$dest" >> "$GITHUB_ENV"
       - name: write and post the report

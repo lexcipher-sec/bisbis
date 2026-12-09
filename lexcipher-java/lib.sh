@@ -32,8 +32,10 @@ build() {
   ( cd "$d" &&
     LEXCIPHER_TRUST_ANCHORS="$d/tests/keys/TEST-ONLY-anchors.hex" \
     CARGO_PROFILE_RELEASE_DEBUG=line-tables-only \
-      cargo build -q --release --features dev -p lexcipher-jni &&
-    tools/mvn-package.sh >/dev/null ) || return 1
+      cargo build -q --release --features dev -p lexcipher-jni ) || return 1
+  # Keep Maven's output: when it fails, the reason is in the last lines (often HTTP 429).
+  ( cd "$d" && tools/mvn-package.sh > "$OUT/mvn-$(basename "$d").log" 2>&1 ) ||
+    { echo "mvn failed in $d; last lines:"; tail -40 "$OUT/mvn-$(basename "$d").log"; return 1; }
   cp "$d/target/release/liblexcipher_jni.so" "$d/agent/target/lexcipher-agent.jar" "$b/"
   "$b/ctl/bin/lexcipherctl" build "$d/tests/policies/strict.yaml" --out "$b/strict.bin" \
     --sign-key "$d/tests/keys/TEST-ONLY-policy-signing.pem" >/dev/null || return 1

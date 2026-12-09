@@ -153,6 +153,13 @@ jobs:
       - if: env.IMAGE == ''
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with: { distribution: temurin, java-version: "21" }
+      # Parallel suites all fetch from Maven Central; without a cache it answers 429.
+      - if: env.IMAGE == '' && hashFiles('pr/agent/pom.xml') != ''
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.m2/repository
+          key: bisbis-maven-${{ hashFiles('pr/agent/pom.xml') }}
+          restore-keys: bisbis-maven-
       - name: run ${{ matrix.suite }}
         run: |
           mkdir -p results

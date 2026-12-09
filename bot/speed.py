@@ -96,7 +96,7 @@ def parse(out, label):
             # +DTP:3072:private:rsa sign:1 (classic) or +DTP:ML-KEM-768:encaps:1 (KEM/sig)
             # +DTP:256:sign:ecdsa:1 -> "sign"; +DTP:3072:private:rsa sign:1 -> "rsa sign"
             op = f[3] if len(f) >= 5 and " " in f[3] else f[2]
-            what = f"{label} {op}"
+            what = f"{label} {op}".strip()
         elif ln.startswith("+R") and what:  # +R<n>:<count>:<...>:<secs>
             try:
                 count, secs = float(f[1]), float(f[-1])

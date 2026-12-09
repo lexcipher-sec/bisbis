@@ -158,8 +158,8 @@ def flame_section(fl):
     pages = os.environ.get("BISBIS_PAGES", "").rstrip("/")
     out = ["### Flamegraphs", ""]
     for f in fl:
-        out.append(f"**{f['name']}**: {f.get('samples', 0):,} samples, "
-                   f"{f.get('lexcipher_pct', 0):.1f} % of CPU time in lexcipher frames")
+        out.append(f"**{f['name']}**: {f.get('lexcipher_pct', 0):.1f} % of CPU time is in stacks "
+                   "that pass through lexcipher (its own code and what it calls)")
         if pages and f.get("png"):
             out += ["", f"[![{f['name']}]({pages}/{f['png']})]({pages}/{f['svg']})",
                     "", f"[Open the interactive graph]({pages}/{f['svg']})"]

@@ -153,13 +153,17 @@ jobs:
       - if: env.IMAGE == ''
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with: { distribution: temurin, java-version: "21" }
-      # Parallel suites all fetch from Maven Central; without a cache it answers 429.
+      # Parallel suites all fetch from Maven Central; without a cache it answers 429. A run
+      # started by a comment (issue_comment) may read the repository's caches but never write
+      # one ("cache write denied: token has no writable scopes"), so a cache of bisbis's own
+      # would stay empty. Read the one the repository's CI saves from main instead
+      # (lexcipher-java: maven-<hash of agent/pom.xml>, ~/.m2/repository).
       - if: env.IMAGE == '' && hashFiles('pr/agent/pom.xml') != ''
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.m2/repository
-          key: bisbis-maven-${{ hashFiles('pr/agent/pom.xml') }}
-          restore-keys: bisbis-maven-
+          key: maven-${{ hashFiles('pr/agent/pom.xml') }}
+          restore-keys: maven-
       - name: run ${{ matrix.suite }}
         run: |
           mkdir -p results

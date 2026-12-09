@@ -1,0 +1,240 @@
+# bisbis: run the suites a pull request comment asks for and answer on the PR.
+#
+# Called from a repository's issue_comment workflow (see examples/caller.yml):
+#   @bisbis tests | cpu | leaks | bench | flame | all | help   [rounds=N]
+#
+# Three jobs, so the code of the pull request never runs next to a credential:
+#   gate    reads the comment, checks the author, reacts 👀, posts "on it"   (token)
+#   run     one job per suite: checks out the PR (and main), runs the suite (no secrets,
+#           read-only GITHUB_TOKEN, credentials not persisted), uploads the results
+#   report  turns the results into the comment, publishes flamegraphs, edits the comment
+#                                                                          (token)
+# The reply comes from the bisbis GitHub App when the BISBIS_APP_ID / BISBIS_PRIVATE_KEY
+# secrets exist, otherwise from github-actions[bot] (and flamegraphs stay in the artifacts).
+name: bisbis
+on:
+  workflow_call:
+    inputs:
+      bot-ref:
+        description: Ref of lexcipher-sec/bisbis to run the suites from
+        type: string
+        default: main
+permissions: {}
+env:
+  REPO: ${{ github.repository }}
+  PR_NUMBER: ${{ github.event.issue.number }}
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      HAS_APP: ${{ secrets.BISBIS_APP_ID != '' }}
+    outputs:
+      suites: ${{ steps.cmd.outputs.suites }}
+      rounds: ${{ steps.cmd.outputs.rounds }}
+      text: ${{ steps.cmd.outputs.text }}
+      head: ${{ steps.pr.outputs.head }}
+      base: ${{ steps.pr.outputs.base }}
+      comment: ${{ steps.post.outputs.comment }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: lexcipher-sec/bisbis
+          ref: ${{ inputs.bot-ref }}
+          path: bot
+          persist-credentials: false
+      - id: token
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.BISBIS_APP_ID }}
+          private-key: ${{ secrets.BISBIS_PRIVATE_KEY }}
+          owner: lexcipher-sec
+      - id: cmd
+        env:
+          BODY: ${{ github.event.comment.body }}
+          WHO: ${{ github.event.comment.author_association }}
+          GH_TOKEN: ${{ steps.token.outputs.token || github.token }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: |
+          j=$(python3 bot/bot/command.py "$BODY")
+          echo "$j"
+          [ "$(jq -r .addressed <<<"$j")" = true ] || { echo "suites=[]" >> "$GITHUB_OUTPUT"; exit 0; }
+          case "$WHO" in OWNER|MEMBER|COLLABORATOR) ;; *)
+            gh api -X POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=-1 >/dev/null
+            gh api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" \
+              -f body="🐱 Sorry, only members of the organization can call **@bisbis** (it runs code from this pull request)." >/dev/null
+            echo "suites=[]" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          if [ "$(jq -r '.help or (.unknown|length>0)' <<<"$j")" = true ]; then
+            msg=$(python3 bot/bot/command.py --help-text)
+            unk=$(jq -r '.unknown|join(", ")' <<<"$j")
+            [ -n "$unk" ] && msg="🐱 I don't know \`$unk\`.
+          $msg"
+            gh api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" -f body="$msg" >/dev/null
+          fi
+          echo "suites=$(jq -c .suites <<<"$j")" >> "$GITHUB_OUTPUT"
+          echo "rounds=$(jq -r .rounds <<<"$j")" >> "$GITHUB_OUTPUT"
+          echo "text=$(jq -r '.suites|join(" ")' <<<"$j")" >> "$GITHUB_OUTPUT"
+      - id: pr
+        if: steps.cmd.outputs.suites != '[]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pr=$(gh api "repos/$REPO/pulls/$PR_NUMBER")
+          echo "head=$(jq -r .head.sha <<<"$pr")" >> "$GITHUB_OUTPUT"
+          # Compare with the base branch as it is now, not as it was when the PR was opened.
+          echo "base=$(gh api "repos/$REPO/branches/$(jq -r .base.ref <<<"$pr")" --jq .commit.sha)" >> "$GITHUB_OUTPUT"
+      - id: post
+        if: steps.cmd.outputs.suites != '[]'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token || github.token }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          TEXT: ${{ steps.cmd.outputs.text }}
+          HEAD: ${{ steps.pr.outputs.head }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api -X POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes >/dev/null
+          body="<img src=\"https://raw.githubusercontent.com/lexcipher-sec/bisbis/main/assets/bisbis-128.png\" width=\"40\" align=\"left\">
+          🐱 On it: \`$TEXT\` on \`${HEAD:0:7}\`. I'll edit this comment with the results, pass or fail. [Follow the run]($RUN)
+          <br clear=\"left\">"
+          id=$(gh api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" -f body="$body" --jq .id)
+          echo "comment=$id" >> "$GITHUB_OUTPUT"
+
+  run:
+    needs: gate
+    if: needs.gate.outputs.suites != '[]' && needs.gate.outputs.suites != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.gate.outputs.suites) }}
+    env:
+      SUITE: ${{ matrix.suite }}
+      ROUNDS: ${{ needs.gate.outputs.rounds }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: lexcipher-sec/bisbis
+          ref: ${{ inputs.bot-ref }}
+          path: bot
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.gate.outputs.head }}
+          path: pr
+          persist-credentials: false
+      - if: matrix.suite == 'bench'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.gate.outputs.base }}
+          path: base
+          persist-credentials: false
+      - name: which suites this repository has
+        run: |
+          name=${REPO#*/}
+          [ -x "bot/$name/$SUITE.sh" ] || { echo "bisbis has no $SUITE suite for $name"; exit 1; }
+          echo "DIR=bot/$name" >> "$GITHUB_ENV"
+          [ -f "bot/$name/container" ] && echo "IMAGE=$(cat "bot/$name/container")" >> "$GITHUB_ENV" || true
+      # Host toolchain, for repositories that run on the runner itself (no `container` file).
+      - if: env.IMAGE == ''
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - if: env.IMAGE == ''
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with: { distribution: temurin, java-version: "21" }
+      - name: run ${{ matrix.suite }}
+        run: |
+          mkdir -p results
+          base=; [ -d base ] && base="$PWD/base"
+          if [ -n "${IMAGE:-}" ]; then
+            # perf inside the container needs the host's permission.
+            [ "$SUITE" = flame ] && sudo sysctl -q kernel.perf_event_paranoid=1 kernel.kptr_restrict=0
+            docker run --rm --privileged -v "$PWD:/w" -w /w \
+              -e PR=/w/pr -e BASE="${base:+/w/base}" -e OUT="/w/results/$SUITE" -e BOT=/w/bot \
+              -e ROUNDS -e SUITE -e DIR "$IMAGE" \
+              bash -c '"$DIR/setup.sh" "$SUITE" && . "$HOME/.cargo/env" && "$DIR/$SUITE.sh"'
+          else
+            "$DIR/setup.sh" "$SUITE"
+            PR="$PWD/pr" BASE="$base" OUT="$PWD/results/$SUITE" BOT="$PWD/bot" "$DIR/$SUITE.sh"
+          fi
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: results-${{ matrix.suite }}
+          path: |
+            results/**/*.json
+            results/**/*.log
+            results/**/*.svg
+            results/**/*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+  report:
+    needs: [gate, run]
+    if: always() && needs.gate.result == 'success' && needs.gate.outputs.suites != '[]' && needs.gate.outputs.suites != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      HAS_APP: ${{ secrets.BISBIS_APP_ID != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: lexcipher-sec/bisbis
+          ref: ${{ inputs.bot-ref }}
+          path: bot
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: results-*
+          path: results
+      - id: token
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.BISBIS_APP_ID }}
+          private-key: ${{ secrets.BISBIS_PRIVATE_KEY }}
+          owner: lexcipher-sec
+      # Flamegraphs go to the gh-pages branch of bisbis (needs the App: contents write there).
+      - name: publish flamegraphs
+        if: steps.token.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          files=$(find results -path '*/flame/*' \( -name '*.svg' -o -name '*.png' \) | sort)
+          [ -n "$files" ] || exit 0
+          dest="runs/${REPO#*/}/$PR_NUMBER/$GITHUB_RUN_ID"
+          git clone -q --depth 1 --branch gh-pages "https://x-access-token:$GH_TOKEN@github.com/lexcipher-sec/bisbis" pages ||
+            { git init -q pages && git -C pages checkout -q -b gh-pages &&
+              git -C pages remote add origin "https://x-access-token:$GH_TOKEN@github.com/lexcipher-sec/bisbis"; }
+          mkdir -p "pages/$dest"
+          cp $files "pages/$dest/"
+          cd pages
+          git -c user.name="bisbis[bot]" -c user.email="bisbis[bot]@users.noreply.github.com" add -A
+          git -c user.name="bisbis[bot]" -c user.email="bisbis[bot]@users.noreply.github.com" commit -qm "flamegraphs: ${REPO#*/}#$PR_NUMBER run $GITHUB_RUN_ID"
+          git push -q origin gh-pages
+          echo "BISBIS_PAGES=https://lexcipher-sec.github.io/bisbis/$dest" >> "$GITHUB_ENV"
+      - name: write and post the report
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token || github.token }}
+          COMMENT: ${{ needs.gate.outputs.comment }}
+          BISBIS_COMMAND: ${{ needs.gate.outputs.text }}
+          BISBIS_SUITES: ${{ needs.gate.outputs.suites }}
+          BISBIS_HEAD: ${{ needs.gate.outputs.head }}
+          BISBIS_BASE: ${{ needs.gate.outputs.base }}
+          BISBIS_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_RESULT: ${{ needs.run.result }}
+        run: |
+          python3 bot/bot/report.py results > comment.md
+          jq -n --rawfile b comment.md '{body: $b}' > body.json
+          gh api -X PATCH "repos/$REPO/issues/comments/$COMMENT" --input body.json >/dev/null
+          if grep -qE '^\| (❌|🐢|❔) \|' comment.md || [ "$RUN_RESULT" != success ]; then r=confused; else r=rocket; fi
+          gh api -X POST "repos/$REPO/issues/comments/${{ github.event.comment.id }}/reactions" -f content=$r >/dev/null

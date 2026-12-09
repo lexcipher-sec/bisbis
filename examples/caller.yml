@@ -1,0 +1,19 @@
+# Copy to .github/workflows/bisbis.yml in a lexcipher-sec repository that has a folder in
+# lexcipher-sec/bisbis. GitHub runs issue_comment workflows from the default branch, so this
+# file has to be on main before the bot answers on pull requests.
+name: bisbis
+on:
+  issue_comment:
+    types: [created]
+permissions: {}
+jobs:
+  bisbis:
+    if: github.event.issue.pull_request && contains(github.event.comment.body, '@bisbis')
+    uses: lexcipher-sec/bisbis/.github/workflows/bisbis.yml@main
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    # BISBIS_APP_ID / BISBIS_PRIVATE_KEY (organization secrets). Only the gate and report
+    # jobs read them; the job that runs the pull request's code gets no secrets.
+    secrets: inherit

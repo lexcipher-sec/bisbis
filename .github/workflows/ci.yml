@@ -1,0 +1,29 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - run: sudo apt-get -qq install -y shellcheck elfutils >/dev/null
+      - name: unit tests (command parsing, watchdog, speed parser, report)
+        run: python3 -m unittest discover -s tests -v
+      - name: shell scripts
+        run: |
+          for f in lexcipher-*/*.sh; do bash -n "$f"; done
+          shellcheck -S warning -e SC1091,SC2016 lexcipher-*/*.sh
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with: { distribution: temurin, java-version: "21" }
+      - name: Bench.java compiles and runs (no agent)
+        run: |
+          javac -d /tmp/b lexcipher-java/Bench.java
+          java -cp /tmp/b Bench bench 1 | tee /tmp/b.txt
+          [ "$(grep -c '^RESULT' /tmp/b.txt)" -ge 15 ]
+          java -cp /tmp/b Bench stress 3 4
+          java -cp /tmp/b Bench leak 6

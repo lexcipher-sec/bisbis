@@ -68,6 +68,10 @@ class Watch(unittest.TestCase):
         self.assertEqual((r["passed"], r["failed"], r["skipped"]), (6, 1, 3))
         self.assertEqual(r["status"], "pass")
 
+    def test_java_suite_result_lines(self):
+        r = watch("sh", "-c", "echo 'RESULT: 412 cases as expected'; echo 'RESULT: 3 of 50 unexpected'")
+        self.assertEqual((r["passed"], r["failed"]), (459, 3))
+
     def test_fail_exit(self):
         r = watch("sh", "-c", "echo FAIL x; exit 3")
         self.assertEqual((r["status"], r["rc"]), ("fail", 3))

@@ -98,6 +98,15 @@ def count(lines):
             c["passed"] += int(m.group(1))
             c["failed"] += int(m.group(2))
             c["skipped"] += int(m.group(3))
+        # lexcipher-java tests/java/run.sh: "RESULT: 412 cases as expected" / "RESULT: 3 of 412 unexpected"
+        m = re.search(r"RESULT: (\d+) cases as expected", s)
+        if m:
+            c["passed"] += int(m.group(1))
+        m = re.search(r"RESULT: (\d+) of (\d+) unexpected", s)
+        if m:
+            c["failed"] += int(m.group(1))
+            c["passed"] += int(m.group(2)) - int(m.group(1))
+            failures.append(s[:300])
         if re.match(r"^test .* \.\.\. FAILED$", s):
             failures.append(s[:300])
     return c, failures

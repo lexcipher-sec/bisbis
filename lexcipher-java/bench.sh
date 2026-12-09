@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # @bisbis bench: JCA operations with no agent (default), main's agent and the PR's agent,
-# all under the strict test policy, interleaved rounds (bot/jbench.py).
+# all under the strict-dh3072 test policy, interleaved rounds (bot/jbench.py).
 . "$(dirname "$0")/lib.sh"
 compile_bench || exit 1
 args=(--variant "default=$OUT/default-variant.json")

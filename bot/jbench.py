@@ -68,7 +68,7 @@ def main():
         rows.append({"metric": label, "values": med, "spread": spread})
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     with open(a.out, "w") as f:
-        json.dump({"suite": "bench", "kind": "bench", "name": "JCA operations (strict policy)",
+        json.dump({"suite": "bench", "kind": "bench", "name": "JCA operations (strict-dh3072 policy)",
                    "unit": "ops/s", "variants": names, "rounds": a.rounds, "seconds": a.seconds,
                    "rows": rows}, f, indent=1)
 

@@ -24,6 +24,6 @@ jobs:
         run: |
           javac -d /tmp/b lexcipher-java/Bench.java
           java -cp /tmp/b Bench bench 1 | tee /tmp/b.txt
-          [ "$(grep -c '^RESULT' /tmp/b.txt)" -ge 15 ]
+          [ "$(grep -c "^RESULT" /tmp/b.txt)" -ge 17 ]
           java -cp /tmp/b Bench stress 3 4
           java -cp /tmp/b Bench leak 6

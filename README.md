@@ -88,7 +88,7 @@ lexcipher-java/      runs on the runner (Rust, Temurin 21, Docker)
   tests.sh   cargo test + tests/java/run.sh on Temurin 8, 17, 21, 25
   cpu.sh     every JCA operation on N and 4N threads through the agent
   leaks.sh   JVM RSS and heap growth over three phases + valgrind on the native test binaries
-  bench.sh   15 JCA operations (Bench.java) under the strict test policy, and resource
+  bench.sh   17 JCA operations (DH included) (Bench.java) under the strict-dh3072 test policy, and resource
              use: JVM start, fixed work (CPU, wall, peak RSS)
   flame.sh   async-profiler (Java + native frames), PR agent and no agent
 ```

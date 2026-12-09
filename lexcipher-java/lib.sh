@@ -37,7 +37,10 @@ build() {
   ( cd "$d" && tools/mvn-package.sh > "$OUT/mvn-$(basename "$d").log" 2>&1 ) ||
     { echo "mvn failed in $d; last lines:"; tail -40 "$OUT/mvn-$(basename "$d").log"; return 1; }
   cp "$d/target/release/liblexcipher_jni.so" "$d/agent/target/lexcipher-agent.jar" "$b/"
-  "$b/ctl/bin/lexcipherctl" build "$d/tests/policies/strict.yaml" --out "$b/strict.bin" \
+  # strict-dh3072: the strict profile with finite-field DH allowed (and, from format v4, its
+  # size rules), so the DH operations are measured rather than refused.
+  local pol="$d/tests/policies/strict-dh3072.yaml"; [ -f "$pol" ] || pol="$d/tests/policies/strict.yaml"
+  "$b/ctl/bin/lexcipherctl" build "$pol" --out "$b/strict.bin" \
     --sign-key "$d/tests/keys/TEST-ONLY-policy-signing.pem" >/dev/null || return 1
   cat > "$b/variant.json" <<EOF
 {"java_opts": ["-Dlexcipher.native=$b/liblexcipher_jni.so", "-javaagent:$b/lexcipher-agent.jar"],

@@ -81,6 +81,27 @@ public class Bench {
             return () -> { ka.init(a.getPrivate()); ka.doPhase(b.getPublic(), true); ka.generateSecret(); };
         });
         m.put("KeyPairGenerator EC P-256", () -> () -> ec("secp256r1"));
+        // Finite-field DH: the policy's dh.keygen / dh.keyexch rules decide these (format v4).
+        m.put("KeyAgreement DH ffdhe3072 init + secret", () -> {
+            KeyPairGenerator g = KeyPairGenerator.getInstance("DH");
+            g.initialize(3072);
+            KeyPair a = g.generateKeyPair();
+            KeyPairGenerator g2 = KeyPairGenerator.getInstance("DH");
+            g2.initialize(((javax.crypto.interfaces.DHKey) a.getPublic()).getParams());
+            KeyPair b = g2.generateKeyPair();
+            KeyAgreement ka = KeyAgreement.getInstance("DH");
+            return () -> { ka.init(a.getPrivate()); ka.doPhase(b.getPublic(), true); ka.generateSecret(); };
+        });
+        m.put("KeyPairGenerator DH 3072 (given group)", () -> {
+            KeyPairGenerator g = KeyPairGenerator.getInstance("DH");
+            g.initialize(3072);
+            javax.crypto.spec.DHParameterSpec ps = ((javax.crypto.interfaces.DHKey) g.generateKeyPair().getPublic()).getParams();
+            return () -> {
+                KeyPairGenerator k = KeyPairGenerator.getInstance("DH");
+                k.initialize(ps);
+                k.generateKeyPair();
+            };
+        });
         m.put("Signature RSA-3072 PSS sign", () -> {
             KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");
             g.initialize(3072);

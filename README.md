@@ -69,9 +69,13 @@ answering 300 TLS 1.3 handshakes. For Java: JVM start with and without the agent
 program, and one that loads 6000 classes as a large application does), and every JCA
 operation 2000 times. 🐢 here means the PR *uses more* than main.
 
-**JVM start-up** (Java) is a third table that counts where start-up goes: classes loaded,
-methods JIT-compiled, and the install time the agent reports. Counts barely move between
-runs, so they show a change that wall time hides in its noise.
+**JVM start-up by Java version** (Java): the same start-up, a small program and one that
+loads 6000 classes, on Java 8, 11, 17, 21 and 25 (installed by `actions/setup-java`;
+`JAVA_VERSIONS` changes the list). One table gives time and memory. A second counts where
+start-up goes: classes loaded, methods JIT-compiled, and the install time the agent reports.
+Counts barely move between runs, so they show a change that wall time hides in its noise.
+The cost differs between versions (Java 8 has no modules; Java 24+ restricts JNI), so a
+change that is slower on one version only shows there.
 
 **Flamegraphs** are published to this repository's GitHub Pages and shown as a thumbnail
 that opens the interactive SVG, with the hottest functions and the share of CPU time spent
@@ -96,7 +100,7 @@ lexcipher-java/      runs on the runner (Rust, Temurin 21, Docker)
   leaks.sh   JVM RSS and heap growth over three phases + valgrind on the native test binaries
   bench.sh   17 JCA operations (DH included) (Bench.java) under the strict-dh3072 test policy, and resource
              use: JVM start (small program, 6000 classes), fixed work (CPU, wall, peak RSS),
-             and start-up counts (classes, JIT compilations, agent install time)
+             and start-up on Java 8, 11, 17, 21, 25 (time, memory, classes, JIT, install)
   flame.sh   async-profiler (Java + native frames), PR agent and no agent
 ```
 

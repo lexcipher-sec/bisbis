@@ -128,6 +128,39 @@ echo "loaded 6000"
         self.assertEqual(rows["start: agent install ms"], {"default": None, "pr": 123})
 
 
+class JavaVersions(unittest.TestCase):
+    """{java@N}: Java N from $JAVA_HOME_N_X64; Java 8 counted with -verbose:class; missing N left out."""
+
+    def test_java8_and_missing_version(self):
+        d = tempfile.mkdtemp()
+        home8 = os.path.join(d, "jdk8")
+        os.makedirs(os.path.join(home8, "bin"))
+        java = os.path.join(home8, "bin", "java")
+        with open(java, "w") as f:
+            f.write("""#!/bin/sh
+for a in "$@"; do case $a in
+  -Xlog:*) echo "Unrecognized option: $a" >&2; exit 1;;
+  -verbose:class) echo "[Opened /jdk8/rt.jar]"; i=0; while [ $i -lt 7 ]; do echo "[Loaded C$i from /jdk8/rt.jar]"; i=$((i+1)); done;;
+  -XX:+PrintCompilation) echo "     12    1       3       a.B::c (5 bytes)";;
+esac; done
+""")
+        os.chmod(java, 0o755)
+        v = os.path.join(d, "v.json")
+        with open(v, "w") as f:
+            json.dump({"java_opts": [], "env": {}}, f)
+        out = os.path.join(d, "r.json")
+        env = dict(os.environ, JAVA_HOME_8_X64=home8)
+        env.pop("JAVA_HOME_99_X64", None)
+        subprocess.run([sys.executable, os.path.join(ROOT, "bot", "jvmstart.py"), "--variant", f"default={v}",
+                        "--case", "Java 8: start={java@8} Main", "--case", "Java 99: start={java@99} Main",
+                        "--runs", "1", "--out", out], env=env, check=True, stderr=subprocess.DEVNULL)
+        with open(out) as f:
+            rows = {x["metric"]: x["values"] for x in json.load(f)["rows"]}
+        self.assertEqual(rows["Java 8: start: classes loaded"], {"default": 7})
+        self.assertEqual(rows["Java 8: start: JIT compilations"], {"default": 1})
+        self.assertFalse(any(k.startswith("Java 99") for k in rows))
+
+
 class Report(unittest.TestCase):
     def render(self, files, **env):
         d = tempfile.mkdtemp()

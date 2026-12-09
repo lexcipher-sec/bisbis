@@ -19,6 +19,8 @@ import javax.crypto.spec.SecretKeySpec;
  *   java [-javaagent:...] Bench stress <seconds> <threads>   every operation on N threads at once
  *   java [-javaagent:...] Bench leak   <seconds>      RSS / heap after GC in three phases
  *   java [-javaagent:...] Bench flame  <seconds>      the bench mix in a loop, for a profiler
+ *   java [-javaagent:...] Bench work   <n>            every operation n times (resource use)
+ *   java [-javaagent:...] Bench noop                  JVM start and one digest
  *
  * Without the agent this is the "default" baseline. An operation the policy refuses prints
  * "RESULT <label>\trefused".
@@ -221,6 +223,12 @@ public class Bench {
         System.out.println("PASS  " + n + " operations");
     }
 
+    /** A fixed amount of work: every working operation n times (for CPU / memory comparison). */
+    static void work(int n) throws Exception {
+        for (Op op : working().values())
+            for (int i = 0; i < n; i++) op.run();
+    }
+
     public static void main(String[] a) throws Exception {
         String mode = a.length > 0 ? a[0] : "bench";
         int seconds = a.length > 1 ? Integer.parseInt(a[1]) : 1;
@@ -229,7 +237,9 @@ public class Bench {
             case "stress": stress(seconds, a.length > 2 ? Integer.parseInt(a[2]) : Runtime.getRuntime().availableProcessors()); break;
             case "leak": leak(seconds); break;
             case "flame": flame(seconds); break;
-            default: System.err.println("modes: bench | stress | leak | flame"); System.exit(2);
+            case "noop": MessageDigest.getInstance("SHA-256").digest(B64); break;
+            case "work": work(seconds); break;
+            default: System.err.println("modes: bench | stress | leak | flame | work | noop"); System.exit(2);
         }
         System.exit(0);
     }

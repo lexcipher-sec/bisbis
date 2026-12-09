@@ -62,6 +62,12 @@ lexcipher cost?), and two Mermaid charts. 🐢 marks an operation slower than ma
 10 % **and** more than the spread between rounds; key generation is never judged, its time
 is random.
 
+**Resource use** is a second table, lower is better: wall time, CPU time and peak RSS of the
+same work under `default`, `main` and `pr`. For OpenSSL: a process that starts with the
+provider (load, policy verification, one hash), an EC key generation, and an `s_server`
+answering 300 TLS 1.3 handshakes. For Java: JVM start with and without the agent, and every
+JCA operation 2000 times. 🐢 here means the PR *uses more* than main.
+
 **Flamegraphs** are published to this repository's GitHub Pages and shown as a thumbnail
 that opens the interactive SVG, with the hottest functions and the share of CPU time spent
 in lexcipher frames.
@@ -76,18 +82,19 @@ lexcipher-openssl/   runs in AlmaLinux 10 (OpenSSL 3.5), see `container`
   cpu.sh     openssl speed -multi N, N parallel TLS 1.3 clients, 200 parallel provider inits
   leaks.sh   tests/integration/memcheck.sh + s_server RSS growth over 2000 handshakes
   bench.sh   openssl speed (digests, AEAD, ECDSA, ECDH, X25519, Ed25519, RSA, ML-KEM, ML-DSA)
-             + TLS 1.3 handshakes/s
+             + TLS 1.3 handshakes/s, and resource use (CPU, wall, peak RSS)
   flame.sh   perf: small-buffer digests/HMAC/AES-GCM, and TLS 1.3 handshakes
 lexcipher-java/      runs on the runner (Rust, Temurin 21, Docker)
   tests.sh   cargo test + tests/java/run.sh on Temurin 8, 17, 21, 25
   cpu.sh     every JCA operation on N and 4N threads through the agent
   leaks.sh   JVM RSS and heap growth over three phases + valgrind on the native test binaries
-  bench.sh   15 JCA operations (Bench.java) under the strict test policy
+  bench.sh   15 JCA operations (Bench.java) under the strict test policy, and resource
+             use: JVM start, fixed work (CPU, wall, peak RSS)
   flame.sh   async-profiler (Java + native frames), PR agent and no agent
 ```
 
 The shared tools are in [`bot/`](bot): `watch.py` (watchdog), `speed.py` and `jbench.py`
-(benchmarks), `flame.py` (folded stacks to SVG + PNG + summary), `report.py` (the comment),
+(speed), `footprint.py` (resource use), `flame.py` (folded stacks to SVG + PNG + summary), `report.py` (the comment),
 `command.py` (parsing `@bisbis ...`).
 
 A suite is just a script that writes JSON into `$OUT`. Run one by hand:

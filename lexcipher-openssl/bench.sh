@@ -19,3 +19,10 @@ echo "{\"kind\":\"note\",\"cpu\":\"$(grep -m1 'model name' /proc/cpuinfo | cut -
   > "$OUT/bench/machine.note"
 python3 "$BOT/bot/speed.py" "${args[@]}" --rounds "$ROUNDS" --seconds "${SECONDS_PER:-1}" \
   --out "$OUT/bench/openssl-speed.json"
+# Resource use (lower is better): what a process pays to start with the provider (load, policy
+# verification, one hash), a key generation, and a TLS server over 300 handshakes.
+F="$OUT/bench/fp-input"; head -c 4096 /dev/urandom > "$F"
+python3 "$BOT/bot/footprint.py" "${args[@]}" --rounds "$ROUNDS" --runs 5 --tls-server \
+  --case "process start + one SHA-256=openssl dgst -sha256 $F" \
+  --case "EC P-256 key generation=openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256" \
+  --name "openssl processes" --out "$OUT/bench/openssl-footprint.json"

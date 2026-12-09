@@ -22,7 +22,7 @@ PORT=$((20000 + RANDOM % 20000))
 openssl s_server -accept $PORT -key "$W/k.pem" -cert "$W/c.pem" -tls1_3 -www -quiet >/dev/null 2>&1 &
 S=$!
 for _ in $(seq 100); do (exec 3<>/dev/tcp/127.0.0.1/$PORT) 2>/dev/null && break; sleep 0.1; done
-hs() { for _ in $(seq "$1"); do echo | openssl s_client -connect 127.0.0.1:$PORT -tls1_3 -quiet >/dev/null 2>&1; done; }
+hs() { for _ in $(seq "$1"); do openssl s_client -connect 127.0.0.1:$PORT -tls1_3 -brief </dev/null >/dev/null 2>&1; done; }
 rss() { awk '/VmRSS/{print $2}' /proc/$S/status; }
 hs 200;  a=$(rss); echo "RSS after 200 handshakes: $a kB"
 hs 1800; b=$(rss); echo "RSS after 2000 handshakes: $b kB"

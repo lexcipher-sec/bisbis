@@ -84,12 +84,16 @@ def short(label, n=22):
 def bench_section(b):
     names = b["variants"]
     has = lambda n: n in names  # noqa: E731
-    out = [f"### Benchmarks: {b['name']}", "",
-           f"Median of {b['rounds']} interleaved rounds, {b.get('seconds', 1)} s each, "
-           f"{b['unit']} (higher is better). `default` = no lexcipher. 🐢 / 🚀: PR slower / faster "
-           f"than main by more than {SLOWER:.0f} % and more than the spread between rounds"
+    higher = b.get("higher_is_better", True)
+    worse_word = "slower" if higher else "uses more"
+    per = f", {b['seconds']} s each" if b.get("seconds") else ""
+    out = [f"### {'Benchmarks' if higher else 'Resource use'}: {b['name']}", "",
+           f"Median of {b['rounds']} interleaved rounds{per}, {b['unit']} "
+           f"({'higher' if higher else 'lower'} is better). `default` = no lexcipher. "
+           f"🐢 / 🚀: PR {worse_word} / {'faster' if higher else 'uses less'} than main by more than "
+           f"{SLOWER:.0f} % and more than the spread between rounds"
            + (" (not judged with fewer than 3 rounds)" if b["rounds"] < 3 else "")
-           + "; key generation is never judged (its time is random).", ""]
+           + ("; key generation is never judged (its time is random)." if higher else "."), ""]
     head = "| | Operation | " + " | ".join(f"`{n}`" for n in names)
     sep = "|---|---|" + "---:|" * len(names)
     if has("main") and has("pr"):
@@ -113,10 +117,10 @@ def bench_section(b):
                 judged = b["rounds"] >= 3 and "keygen" not in row["metric"]
                 if not judged:
                     pass
-                elif d < -max(SLOWER, noise):
+                elif (d < -max(SLOWER, noise)) if higher else (d > max(SLOWER, noise)):
                     mark = "🐢"
                     slower.append((row["metric"], d))
-                elif d > max(SLOWER, noise):
+                elif (d > max(SLOWER, noise)) if higher else (d < -max(SLOWER, noise)):
                     mark = "🚀"
                     faster.append((row["metric"], d))
                 extra.append(f"{d:+.1f} %")
@@ -132,8 +136,9 @@ def bench_section(b):
                 extra.append("—")
         out.append(f"| {mark} | {row['metric']} | " + " | ".join(cells + extra) + " |")
     out.append("")
-    for title, data in (("PR as % of default (100 = no overhead)", chart_def),
-                        ("PR as % of main (100 = unchanged)", chart_main)):
+    what = "speed" if higher else "cost"
+    for title, data in ((f"PR {what} as % of default (100 = same as no lexcipher)", chart_def),
+                        (f"PR {what} as % of main (100 = unchanged)", chart_main)):
         if len(data) < 2:
             continue
         top = max(120, max(p for _, p in data) * 1.05)
@@ -198,13 +203,16 @@ def main():
     for b in groups.get("bench", []):
         part, slower, faster = bench_section(b)
         body += part
+        hi = b.get("higher_is_better", True)
         if slower:
-            txt = "slower than main: " + ", ".join(f"{m} ({d:+.0f} %)" for m, d in slower[:6])
+            txt = ("slower than main: " if hi else "uses more than main: ") + ", ".join(
+                f"{m} ({d:+.0f} %)" for m, d in slower[:6])
         else:
-            txt = f"no operation slower than main by more than {SLOWER:.0f} %"
+            txt = (f"nothing {'slower' if hi else 'more costly'} than main by more than {SLOWER:.0f} %")
         if faster:
             txt += f"; faster: {len(faster)}"
-        summary.append(f"| {'🐢' if slower else '✅'} | Benchmarks ({b['name']}) | {txt} |")
+        kind = "Benchmarks" if hi else "Resource use"
+        summary.append(f"| {'🐢' if slower else '✅'} | {kind} ({b['name']}) | {txt} |")
     if groups.get("flame"):
         summary.append(f"| 🔥 | Flamegraphs | {len(groups['flame'])} graphs below |")
         body += flame_section(groups["flame"])

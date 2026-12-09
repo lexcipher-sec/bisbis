@@ -7,7 +7,8 @@
 
 A variant is either a plain map of environment variables (OpenSSL) or
 {"env": {...}, "java_opts": [...]} (Java); "{java}" in a command expands to
-`java <java_opts>`. Each command is measured with wait4(): CPU = user + system of the
+`java <java_opts>`, and "{java@N}" to the same with Java N ($JAVA_HOME_N_X64, as
+actions/setup-java sets it); a case whose Java is not installed is left out. Each command is measured with wait4(): CPU = user + system of the
 process and everything it waited for, RSS = its peak resident set.
 
 --tls-server adds the server side of TLS: `openssl s_server` under the variant answers
@@ -17,6 +18,7 @@ from /proc before it is stopped.
 import argparse
 import json
 import os
+import re
 import shlex
 import shutil
 import socket
@@ -40,6 +42,21 @@ def load(path):
 TIME = shutil.which("time", path="/usr/bin:/bin")
 
 
+def java_bin(word):
+    """The java for "{java}" or "{java@N}"; None if Java N is not installed; "" if not a java word."""
+    if word == "{java}":
+        return "java"
+    m = re.fullmatch(r"\{java@(\d+)\}", word)
+    if not m:
+        return ""
+    home = os.environ.get(f"JAVA_HOME_{m.group(1)}_X64")
+    return os.path.join(home, "bin", "java") if home else None
+
+
+def has_java(cmd):
+    return all(java_bin(w) is not None for w in shlex.split(cmd))
+
+
 def measure(cmd, env, jopts):
     """(wall ms, CPU ms, peak RSS MB) of one run, or None if it failed.
 
@@ -50,7 +67,8 @@ def measure(cmd, env, jopts):
     """
     argv = []
     for w in shlex.split(cmd):
-        argv += ["java", *jopts] if w == "{java}" else [w]
+        j = java_bin(w)
+        argv += [j, *jopts] if j else [w]
     out = None
     if TIME:
         fd, out = tempfile.mkstemp(prefix="bisbis-time-")
@@ -125,6 +143,10 @@ def main():
         n, p = s.split("=", 1)
         variants.append((n, *load(p)))
     cases = [c.split("=", 1) for c in a.case]
+    for label, cmd in cases:
+        if not has_java(cmd):
+            print(f"[footprint] {label}: its Java is not installed, left out", file=sys.stderr)
+    cases = [c for c in cases if has_java(c[1])]
     files = None
     if a.tls_server:
         files = tempfile.mkdtemp(prefix="bisbis-fp-")

@@ -10,8 +10,8 @@ agent says it took to install. Counts barely vary between runs, so a change in t
 visible where wall time is noisy: they show where start-up time goes (an instrumentation
 library's own classes, and the JIT compiling them).
 
-A variant is {"env": {...}, "java_opts": [...]}; "{java}" in a command expands to
-`java <java_opts>`, as in footprint.py.
+A variant is {"env": {...}, "java_opts": [...]}; "{java}" and "{java@N}" in a command
+expand as in footprint.py. Java 8 has no -Xlog: its classes are counted with -verbose:class.
 """
 import argparse
 import json
@@ -21,6 +21,8 @@ import shlex
 import statistics
 import subprocess
 import sys
+
+from footprint import has_java, java_bin
 
 INSTALLED = re.compile(r"installed in (\d+) ms")
 
@@ -34,7 +36,8 @@ def load(path):
 def run(cmd, env, jopts, extra):
     argv = []
     for w in shlex.split(cmd):
-        argv += ["java", *extra, *jopts] if w == "{java}" else [w]
+        j = java_bin(w)
+        argv += [j, *extra, *jopts] if j else [w]
     p = subprocess.run(argv, env=dict(os.environ, **env), capture_output=True, text=True,
                        timeout=600)
     return p.returncode, p.stdout, p.stderr
@@ -43,9 +46,13 @@ def run(cmd, env, jopts, extra):
 def counts(cmd, env, jopts):
     """(classes loaded, JIT compilations, agent install ms or None), or None if it failed."""
     rc, out, _ = run(cmd, env, jopts, ["-Xlog:class+load=info:stdout"])
-    if rc != 0:
-        return None
-    classes = sum(1 for l in out.splitlines() if "class,load" in l)
+    if rc == 0:
+        classes = sum(1 for l in out.splitlines() if "class,load" in l)
+    else:  # Java 8
+        rc, out, _ = run(cmd, env, jopts, ["-verbose:class"])
+        if rc != 0:
+            return None
+        classes = sum(1 for l in out.splitlines() if l.startswith("[Loaded "))
     rc, out, _ = run(cmd, env, jopts, ["-XX:+UnlockDiagnosticVMOptions", "-XX:+PrintCompilation"])
     if rc != 0:
         return None
@@ -71,7 +78,7 @@ def main():
     for s in a.variant:
         n, p = s.split("=", 1)
         variants.append((n, *load(p)))
-    cases = [c.split("=", 1) for c in a.case]
+    cases = [c for c in (c.split("=", 1) for c in a.case) if has_java(c[1])]
     samples, labels = {}, []
     for r in range(a.runs):
         for label, cmd in cases:

@@ -17,11 +17,18 @@ python3 "$BOT/bot/jbench.py" --classes "$OUT/classes" "${args[@]}" --rounds "${R
 # (every operation 2000 times) in CPU time and peak memory.
 python3 "$BOT/bot/footprint.py" "${args[@]}" --rounds "${ROUNDS:-3}" --runs 3 \
   --case "JVM start + one SHA-256={java} -cp $OUT/classes Bench noop" \
-  --case "JVM start + 6000 classes={java} -cp $OUT/classes Load 6000" \
+  --case "JVM start + 6000 classes={java} -cp $OUT/classes8 Load 6000" \
   --case "every JCA operation x 2000={java} -cp $OUT/classes Bench work 2000" \
   --name "JVM" --out "$OUT/bench/java-footprint.json"
-# Where start-up goes, counted: classes loaded, methods JIT-compiled, the agent's install time.
-python3 "$BOT/bot/jvmstart.py" "${args[@]}" --runs 3 \
-  --case "JVM start + one SHA-256={java} -cp $OUT/classes Bench noop" \
-  --case "JVM start + 6000 classes={java} -cp $OUT/classes Load 6000" \
-  --name "JVM start-up" --out "$OUT/bench/java-startup.json"
+# Start-up on every Java version the agent supports (actions/setup-java installs them; a
+# version that is not installed is left out): time and memory, then where it goes, counted
+# (classes loaded, methods JIT-compiled, the agent's install time).
+cases=()
+for v in ${JAVA_VERSIONS:-8 11 17 21 25}; do
+  cases+=(--case "Java $v: start + one SHA-256={java@$v} -cp $OUT/classes8 Start"
+          --case "Java $v: start + 6000 classes={java@$v} -cp $OUT/classes8 Load 6000")
+done
+python3 "$BOT/bot/footprint.py" "${args[@]}" --rounds "${ROUNDS:-3}" --runs 3 "${cases[@]}" \
+  --name "JVM start-up by Java version" --out "$OUT/bench/java-versions.json"
+python3 "$BOT/bot/jvmstart.py" "${args[@]}" --runs 3 "${cases[@]}" \
+  --name "JVM start-up by Java version, counted" --out "$OUT/bench/java-startup.json"

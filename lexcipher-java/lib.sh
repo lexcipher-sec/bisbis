@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared by the lexcipher-java suites. Sourced, not run.
 #   PR=<checkout of the pull request>  BASE=<checkout of main>  OUT=<results dir>  BOT=<bisbis>
 # Runs on the CI host (ubuntu-24.04): Rust, a JDK (setup-java) and Maven.

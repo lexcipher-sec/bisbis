@@ -2,7 +2,7 @@
 # @bisbis tests: the Rust tests and the agent suite of the PR (tests/java/run.sh) on the
 # Java versions in JAVA_VERSIONS (default 8 17 21 25), each under the watchdog.
 . "$(dirname "$0")/lib.sh"
-cd "$PR"
+cd "$PR" || exit 1
 export LEXCIPHER_TRUST_ANCHORS="$PR/tests/keys/TEST-ONLY-anchors.hex"
 rc=0
 watch tests "cargo test" 1800 300 cargo test --workspace --all-features || rc=1

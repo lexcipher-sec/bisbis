@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared by the lexcipher-openssl suites. Sourced, not run.
 #
 # Layout (set by the workflow, or by hand for a local run):

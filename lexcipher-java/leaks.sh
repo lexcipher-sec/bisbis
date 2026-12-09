@@ -12,7 +12,7 @@ rc=0
 watch leaks "JVM growth: 3 x 20 s of every operation" 600 120 \
   bash -c ". '$BOT/lexcipher-java/lib.sh'; JAVA_EXTRA='-Xmx256m -Dleak.mb=${LEAK_MB:-8}' jrun '$PR/target/bisbis/variant.json' leak 60" || rc=1
 if command -v valgrind >/dev/null; then
-  cd "$PR"
+  cd "$PR" || exit 1
   export LEXCIPHER_TRUST_ANCHORS="$PR/tests/keys/TEST-ONLY-anchors.hex"
   bins=$(cargo test -q --no-run --features dev -p lexcipher-jni --message-format=json 2>/dev/null |
     python3 -c 'import json,sys; [print(j["executable"]) for j in map(json.loads,sys.stdin) if j.get("executable") and j.get("profile",{}).get("test")]')

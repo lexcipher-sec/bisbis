@@ -2,7 +2,7 @@
 # @bisbis tests: unit tests and every integration script of the PR, each under the watchdog
 # (a script silent for 3 minutes is stopped and its stacks are reported).
 . "$(dirname "$0")/lib.sh"
-cd "$PR"
+cd "$PR" || exit 1
 export LEXCIPHER_TRUST_ANCHORS="$PR/tests/keys/TEST-ONLY-anchors.hex"
 rc=0
 watch tests "cargo test" 1800 300 \

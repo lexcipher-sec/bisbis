@@ -9,8 +9,8 @@
 #           read-only GITHUB_TOKEN, credentials not persisted), uploads the results
 #   report  turns the results into the comment, publishes flamegraphs, edits the comment
 #                                                                          (token)
-# The reply comes from the bisbis GitHub App when the BISBIS_APP_ID / BISBIS_PRIVATE_KEY
-# secrets exist, otherwise from github-actions[bot] (and flamegraphs stay in the artifacts).
+# The reply comes from the lexcipher-bisbis GitHub App when the BISBIS_CLIENT_ID /
+# BISBIS_PRIVATE_KEY secrets exist, otherwise from github-actions[bot] (and flamegraphs stay in the artifacts).
 name: bisbis
 on:
   workflow_call:
@@ -31,7 +31,7 @@ jobs:
       issues: write
       pull-requests: write
     env:
-      HAS_APP: ${{ secrets.BISBIS_APP_ID != '' }}
+      HAS_APP: ${{ secrets.BISBIS_CLIENT_ID != '' }}
     outputs:
       suites: ${{ steps.cmd.outputs.suites }}
       rounds: ${{ steps.cmd.outputs.rounds }}
@@ -50,9 +50,12 @@ jobs:
         if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.BISBIS_APP_ID }}
+          client-id: ${{ secrets.BISBIS_CLIENT_ID }}
           private-key: ${{ secrets.BISBIS_PRIVATE_KEY }}
           owner: lexcipher-sec
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+          permission-pull-requests: write
       - id: cmd
         env:
           BODY: ${{ github.event.comment.body }}
@@ -184,7 +187,7 @@ jobs:
       issues: write
       pull-requests: write
     env:
-      HAS_APP: ${{ secrets.BISBIS_APP_ID != '' }}
+      HAS_APP: ${{ secrets.BISBIS_CLIENT_ID != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -200,9 +203,14 @@ jobs:
         if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.BISBIS_APP_ID }}
+          client-id: ${{ secrets.BISBIS_CLIENT_ID }}
           private-key: ${{ secrets.BISBIS_PRIVATE_KEY }}
           owner: lexcipher-sec
+          # The PR's repository (the comment) and bisbis (the flamegraphs on gh-pages), nothing else.
+          repositories: ${{ github.event.repository.name }},bisbis
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
       # Flamegraphs go to the gh-pages branch of bisbis (needs the App: contents write there).
       - name: publish flamegraphs
         if: steps.token.outputs.token != ''

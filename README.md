@@ -124,8 +124,8 @@ A comment makes bisbis run code from a pull request, so:
 
 ## Identity
 
-The replies come from the **bisbis** GitHub App (`lexcipher-bisbis[bot]`, App ID 6140139) when the organization has
-the `BISBIS_APP_ID` and `BISBIS_PRIVATE_KEY` secrets; without them they come from
+The replies come from the **bisbis** GitHub App (`lexcipher-bisbis[bot]`, App ID 6140139, Client ID `Iv23li7sQ8nRjeyeZ4mP`) when the organization has
+the `BISBIS_CLIENT_ID` and `BISBIS_PRIVATE_KEY` secrets (per repository); without them they come from
 `github-actions[bot]` and flamegraphs stay in the run's artifacts.
 
 App settings: avatar [`assets/bisbis-512.png`](assets/bisbis-512.png); repository

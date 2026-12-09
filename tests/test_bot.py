@@ -91,6 +91,43 @@ class Watch(unittest.TestCase):
         self.assertEqual(r["status"], "timeout")
 
 
+class JvmStart(unittest.TestCase):
+    """bot/jvmstart.py against a fake `java`: more classes and JIT lines with an agent."""
+
+    def test_counts_and_install_time(self):
+        d = tempfile.mkdtemp()
+        java = os.path.join(d, "java")
+        with open(java, "w") as f:
+            f.write("""#!/bin/sh
+n=10; jit=4; for a in "$@"; do case $a in -javaagent:*) n=30; jit=9;; esac; done
+for a in "$@"; do case $a in
+  -Xlog:class+load*) i=0; while [ $i -lt $n ]; do echo "[0.01s][info][class,load] C$i source: jrt:/java.base"; i=$((i+1)); done;;
+  -XX:+PrintCompilation) i=0; while [ $i -lt $jit ]; do echo "     4$i   $i       3       a.B::c (5 bytes)"; i=$((i+1)); done;;
+  -Dlexcipher.log=true) echo "[lexcipher] agent installed in 123 ms" >&2;;
+esac; done
+echo "loaded 6000"
+""")
+        os.chmod(java, 0o755)
+        plain, agent = os.path.join(d, "d.json"), os.path.join(d, "a.json")
+        with open(plain, "w") as f:
+            json.dump({"java_opts": [], "env": {}}, f)
+        with open(agent, "w") as f:
+            json.dump({"java_opts": ["-javaagent:x.jar"], "env": {}}, f)
+        out = os.path.join(d, "r.json")
+        subprocess.run([sys.executable, os.path.join(ROOT, "bot", "jvmstart.py"),
+                        "--variant", f"default={plain}", "--variant", f"pr={agent}",
+                        "--case", "start={java} Main", "--runs", "2", "--out", out],
+                       env=dict(os.environ, PATH=d + os.pathsep + os.environ["PATH"]),
+                       check=True, stderr=subprocess.DEVNULL)
+        with open(out) as f:
+            r = json.load(f)
+        self.assertFalse(r["higher_is_better"])
+        rows = {x["metric"]: x["values"] for x in r["rows"]}
+        self.assertEqual(rows["start: classes loaded"], {"default": 10, "pr": 30})
+        self.assertEqual(rows["start: JIT compilations"], {"default": 4, "pr": 9})
+        self.assertEqual(rows["start: agent install ms"], {"default": None, "pr": 123})
+
+
 class Report(unittest.TestCase):
     def render(self, files, **env):
         d = tempfile.mkdtemp()

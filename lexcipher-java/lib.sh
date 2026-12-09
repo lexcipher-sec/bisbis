@@ -51,7 +51,7 @@ EOF
 # The workloads, compiled once for every variant.
 compile_bench() {
   mkdir -p "$OUT/classes"
-  javac -nowarn -d "$OUT/classes" "$BOT/lexcipher-java/Bench.java" || return 1
+  javac -nowarn -d "$OUT/classes" "$BOT/lexcipher-java/Bench.java" "$BOT/lexcipher-java/Load.java" || return 1
   echo '{"java_opts": [], "env": {}}' > "$OUT/default-variant.json"
 }
 

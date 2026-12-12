@@ -10,7 +10,7 @@ compile_bench || exit 1
 build "$PR" || { echo "FAIL  PR did not build"; exit 1; }
 rc=0
 watch leaks "JVM growth: 3 x 20 s of every operation" 600 120 \
-  bash -c ". '$BOT/lexcipher-java/lib.sh'; JAVA_EXTRA='-Xmx256m -Dleak.mb=${LEAK_MB:-8}' jrun '$PR/target/bisbis/variant.json' leak 60" || rc=1
+  bash -c ". '$BOT/lexcipher-java/lib.sh'; JAVA_EXTRA='-Xms256m -Xmx256m -XX:+AlwaysPreTouch -XX:CICompilerCount=2 -Dleak.mb=${LEAK_MB:-8}' jrun '$PR/target/bisbis/variant.json' leak 60" || rc=1
 if command -v valgrind >/dev/null; then
   cd "$PR" || exit 1
   export LEXCIPHER_TRUST_ANCHORS="$PR/tests/keys/TEST-ONLY-anchors.hex"

@@ -26,4 +26,4 @@ jobs:
           java -cp /tmp/b Bench bench 1 | tee /tmp/b.txt
           [ "$(grep -c "^RESULT" /tmp/b.txt)" -ge 17 ]
           java -cp /tmp/b Bench stress 3 4
-          java -cp /tmp/b Bench leak 6
+          java -Xms128m -Xmx128m -XX:+AlwaysPreTouch -XX:CICompilerCount=2 -cp /tmp/b Bench leak 6

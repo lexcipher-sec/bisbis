@@ -253,7 +253,9 @@ public class Bench {
                 }
             heap[p] = heapAfterGc();
             rss[p] = rssKb();
-            System.out.println("phase " + (p + 1) + ": RSS " + rss[p] + " kB, heap after GC " + heap[p] + " kB, " + n + " operations");
+            long committed = Runtime.getRuntime().totalMemory() / 1024;
+            System.out.println("phase " + (p + 1) + ": RSS " + rss[p] + " kB, committed heap "
+                    + committed + " kB, heap after GC " + heap[p] + " kB, " + n + " operations");
         }
         long limitMb = Long.getLong("leak.mb", 8);
         long dr = (rss[2] - rss[1]) / 1024, dh = (heap[2] - heap[1]) / 1024;

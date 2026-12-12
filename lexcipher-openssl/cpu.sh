@@ -29,6 +29,11 @@ kill $SRV 2>/dev/null
 
 # 3. Policy reload under load: many short processes each verify the policy at init.
 watch cpu "200 x provider init (parallel $N)" 300 60 \
-  sh -c "seq 200 | xargs -P $N -I{} sh -c 'echo hi | openssl dgst -sha256 >/dev/null || echo FAIL init {}'; echo PASS init" || rc=1
+  sh -c "if seq 200 | xargs -P $N -I{} sh -c 'echo hi | openssl dgst -sha256 >/dev/null || { echo FAIL init {}; exit 1; }'; then
+           echo PASS init
+         else
+           echo FAIL init
+           exit 1
+         fi" || rc=1
 rm -rf "$W"
 exit $rc

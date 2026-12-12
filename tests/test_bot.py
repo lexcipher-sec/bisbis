@@ -64,13 +64,31 @@ class Speed(unittest.TestCase):
 
 class Watch(unittest.TestCase):
     def test_pass_counts(self):
-        r = watch("sh", "-c", "echo PASS a; echo SKIP b; echo 'test result: ok. 5 passed; 1 failed; 2 ignored'")
-        self.assertEqual((r["passed"], r["failed"], r["skipped"]), (6, 1, 3))
+        r = watch("sh", "-c", "echo PASS a; echo SKIP b; echo 'test result: ok. 5 passed; 0 failed; 2 ignored'")
+        self.assertEqual((r["passed"], r["failed"], r["skipped"]), (6, 0, 3))
         self.assertEqual(r["status"], "pass")
+
+    def test_fail_line_with_zero_exit(self):
+        r = watch("sh", "-c", "echo PASS ok; echo FAIL boom; exit 0")
+        self.assertEqual((r["status"], r["rc"], r["failed"]), ("fail", 0, 1))
+        self.assertEqual(r["failures"], ["FAIL boom"])
+        self.assertIn("exited 0", r["why"])
+
+    def test_failed_summary_with_zero_exit(self):
+        r = watch("sh", "-c", "echo 'test result: ok. 5 passed; 1 failed; 2 ignored'; exit 0")
+        self.assertEqual((r["status"], r["rc"], r["passed"], r["failed"]), ("fail", 0, 5, 1))
+
+    def test_tail_bounded_at_60_lines(self):
+        r = watch(sys.executable, "-c", "for i in range(1, 10001): print(f'line {i}')")
+        self.assertEqual(r["status"], "pass")
+        tail = r["tail"].splitlines()
+        self.assertEqual(len(tail), 60)
+        self.assertEqual(tail[0], "line 9941")
+        self.assertEqual(tail[-1], "line 10000")
 
     def test_java_suite_result_lines(self):
         r = watch("sh", "-c", "echo 'RESULT: 412 cases as expected'; echo 'RESULT: 3 of 50 unexpected'")
-        self.assertEqual((r["passed"], r["failed"]), (459, 3))
+        self.assertEqual((r["passed"], r["failed"], r["status"]), (459, 3, "fail"))
 
     def test_fail_exit(self):
         r = watch("sh", "-c", "echo FAIL x; exit 3")

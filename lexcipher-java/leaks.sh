@@ -18,12 +18,20 @@ if command -v valgrind >/dev/null; then
     python3 -c 'import json,sys; [print(j["executable"]) for j in map(json.loads,sys.stdin) if j.get("executable") and j.get("profile",{}).get("test")]')
   cat > "$OUT/vg.sh" <<'EOS'
 #!/usr/bin/env bash
+fail=0
 for b in "$@"; do
-  if valgrind -q --error-exitcode=99 --leak-check=full --errors-for-leak-kinds=definite \
-       --show-leak-kinds=definite --log-file=/tmp/vg.log "$b" --test-threads=1 >/dev/null 2>&1 \
-     || [ $? != 99 ]; then echo "PASS  $(basename "$b")"
-  else echo "FAIL  $(basename "$b")"; grep -E "Invalid|uninitialised|definitely lost|at 0x|by 0x" /tmp/vg.log | head -12; fi
+  vg_rc=0
+  valgrind -q --error-exitcode=99 --leak-check=full --errors-for-leak-kinds=definite \
+    --show-leak-kinds=definite --log-file=/tmp/vg.log "$b" --test-threads=1 >/dev/null 2>&1 || vg_rc=$?
+  if [ "$vg_rc" -eq 0 ]; then
+    echo "PASS  $(basename "$b")"
+  else
+    echo "FAIL  $(basename "$b") (exit $vg_rc)"
+    grep -E "Invalid|uninitialised|definitely lost|Process terminating|at 0x|by 0x" /tmp/vg.log | head -12
+    fail=1
+  fi
 done
+exit "$fail"
 EOS
   chmod +x "$OUT/vg.sh"
   # shellcheck disable=SC2086

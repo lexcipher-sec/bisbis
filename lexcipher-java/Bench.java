@@ -8,6 +8,7 @@ import java.security.spec.PSSParameterSpec;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.crypto.*;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
@@ -169,23 +170,42 @@ public class Bench {
         }
     }
 
-    static void stress(int seconds, int threads) throws Exception {
+    static int stress(int seconds, int threads) throws Exception {
         Map<String, Op> m = working();
+        if (m.isEmpty()) {
+            System.out.println("FAIL  stress: no working operations under current policy");
+            return 1;
+        }
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         long end = System.nanoTime() + seconds * 1_000_000_000L;
         AtomicLong done = new AtomicLong(), errors = new AtomicLong();
+        AtomicReference<Throwable> firstError = new AtomicReference<>();
+        AtomicReference<String> firstErrorOp = new AtomicReference<>();
         List<Future<?>> fs = new ArrayList<>();
         for (int t = 0; t < threads; t++) {
             final int id = t;
             fs.add(pool.submit(() -> {
-                List<Op> list = new ArrayList<>(working().values());
-                int i = id;
+                // working() already verified every included operation is allowed by the active
+                // policy; any Throwable here is an unexpected concurrency, agent, or JNI failure.
+                List<Map.Entry<String, Op>> list = new ArrayList<>(working().entrySet());
+                if (list.isEmpty()) {
+                    errors.incrementAndGet();
+                    firstError.compareAndSet(null, new IllegalStateException("worker found no working operations"));
+                    firstErrorOp.compareAndSet(null, "setup");
+                    return null;
+                }
+                int idx = id % list.size();
                 while (System.nanoTime() < end) {
+                    Map.Entry<String, Op> entry = list.get(idx);
+                    idx = (idx + 1) % list.size();
                     try {
-                        list.get(i++ % list.size()).run();
+                        entry.getValue().run();
                         done.incrementAndGet();
                     } catch (Throwable x) {
                         errors.incrementAndGet();
+                        if (firstError.compareAndSet(null, x)) {
+                            firstErrorOp.set(entry.getKey());
+                        }
                     }
                 }
                 return null;
@@ -193,8 +213,17 @@ public class Bench {
         }
         for (Future<?> f : fs) f.get(seconds + 120L, TimeUnit.SECONDS);
         pool.shutdown();
+        if (errors.get() > 0 || done.get() == 0) {
+            Throwable err = firstError.get();
+            System.out.println("FAIL  stress: " + errors.get() + " errors (" + threads + " threads, "
+                    + done.get() + " operations, " + m.size() + " kinds"
+                    + (err != null ? ", first in " + firstErrorOp.get() + ": " + err : "") + ")");
+            if (err != null) err.printStackTrace(System.out);
+            return 1;
+        }
         System.out.println("PASS  " + threads + " threads, " + done.get() + " operations, "
-                + errors.get() + " refused or failed, " + m.size() + " kinds");
+                + "0 errors, " + m.size() + " kinds");
+        return 0;
     }
 
     static long rssKb() {
@@ -212,7 +241,7 @@ public class Bench {
     }
 
     /** Three equal phases. A leak shows as growth between phase 2 and 3 (phase 1 is warm-up). */
-    static void leak(int seconds) throws Exception {
+    static int leak(int seconds) throws Exception {
         Map<String, Op> m = working();
         long[] rss = new long[3], heap = new long[3];
         long n = 0;
@@ -228,9 +257,12 @@ public class Bench {
         }
         long limitMb = Long.getLong("leak.mb", 8);
         long dr = (rss[2] - rss[1]) / 1024, dh = (heap[2] - heap[1]) / 1024;
-        System.out.println((dr <= limitMb ? "PASS" : "FAIL") + "  native + heap RSS growth phase 2 -> 3: " + dr + " MB (limit " + limitMb + " MB)");
-        System.out.println((dh <= limitMb ? "PASS" : "FAIL") + "  heap growth after GC phase 2 -> 3: " + dh + " MB (limit " + limitMb + " MB)");
+        boolean rssOk = dr <= limitMb;
+        boolean heapOk = dh <= limitMb;
+        System.out.println((rssOk ? "PASS" : "FAIL") + "  native + heap RSS growth phase 2 -> 3: " + dr + " MB (limit " + limitMb + " MB)");
+        System.out.println((heapOk ? "PASS" : "FAIL") + "  heap growth after GC phase 2 -> 3: " + dh + " MB (limit " + limitMb + " MB)");
         System.out.println("NOTE pid " + ManagementFactory.getRuntimeMXBean().getName());
+        return (rssOk && heapOk) ? 0 : 1;
     }
 
     static void flame(int seconds) throws Exception {
@@ -253,15 +285,16 @@ public class Bench {
     public static void main(String[] a) throws Exception {
         String mode = a.length > 0 ? a[0] : "bench";
         int seconds = a.length > 1 ? Integer.parseInt(a[1]) : 1;
+        int exitCode = 0;
         switch (mode) {
             case "bench": bench(seconds); break;
-            case "stress": stress(seconds, a.length > 2 ? Integer.parseInt(a[2]) : Runtime.getRuntime().availableProcessors()); break;
-            case "leak": leak(seconds); break;
+            case "stress": exitCode = stress(seconds, a.length > 2 ? Integer.parseInt(a[2]) : Runtime.getRuntime().availableProcessors()); break;
+            case "leak": exitCode = leak(seconds); break;
             case "flame": flame(seconds); break;
             case "noop": MessageDigest.getInstance("SHA-256").digest(B64); break;
             case "work": work(seconds); break;
             default: System.err.println("modes: bench | stress | leak | flame | work | noop"); System.exit(2);
         }
-        System.exit(0);
+        System.exit(exitCode);
     }
 }

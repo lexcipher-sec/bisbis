@@ -149,7 +149,7 @@ jobs:
           [ -f "bot/$name/container" ] && echo "IMAGE=$(cat "bot/$name/container")" >> "$GITHUB_ENV" || true
       # Host toolchain, for repositories that run on the runner itself (no `container` file).
       - if: env.IMAGE == ''
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       # Every Java version the Java agent supports, for bench's start-up tables
       # (JAVA_HOME_<N>_X64); the last one listed is the default `java`.
       - if: env.IMAGE == ''

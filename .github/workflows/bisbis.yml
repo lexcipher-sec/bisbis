@@ -27,7 +27,7 @@ env:
   PR_NUMBER: ${{ github.event.issue.number }}
 jobs:
   gate:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       issues: write
@@ -112,7 +112,7 @@ jobs:
   run:
     needs: gate
     if: needs.gate.outputs.suites != '[]' && needs.gate.outputs.suites != ''
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 120
     permissions:
       contents: read
@@ -203,7 +203,7 @@ jobs:
   report:
     needs: [gate, run]
     if: always() && needs.gate.result == 'success' && needs.gate.outputs.suites != '[]' && needs.gate.outputs.suites != ''
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       issues: write
